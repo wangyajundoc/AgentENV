@@ -1,0 +1,25 @@
+{
+  "branches": {
+    "coverage": "-",
+    "missed": 0,
+    "total": 0
+  },
+  "functions": {
+    "coverage": "71.62%",
+    "missed": 1632,
+    "total": 5751
+  },
+  "generated_at": "2026-09-03T07:35:20Z",
+  "lines": {
+    "coverage": "76.36%",
+    "missed": 11450,
+    "total": 48435
+  },
+  "package": "workspace",
+  "regions": {
+    "coverage": "75.42%",
+    "missed": 16809,
+    "total": 68383
+  },
+  "run_url": "https://github.com/wang2398235110-hash/AgentENV/actions/runs/33727925880"
+}
