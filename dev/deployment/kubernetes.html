@@ -28,7 +28,7 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/version-selector-d91336b6.css">
+        <link rel="stylesheet" href="../theme/version-selector-6d0145d1.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3ec94f5d.js";
+            window.path_to_searchindex_js = "../searchindex-f5e57527.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-a02e686b.js"></script>
+        <script src="../toc-df37d106.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -212,6 +212,7 @@
 <li><code>build-essential</code> (<code>sudo apt install -y build-essential</code>)</li>
 <li><code>kubectl</code> with Kustomize support</li>
 <li>shared storage across all runtime nodes, using either POSIXFS or OSS</li>
+<li>shared PostgreSQL metadata for multi-node overlays (external PostgreSQL for <code>default</code> / <code>ha</code>, or the optional in-cluster <code>postgres</code> / <code>metadata</code> overlays; see <a href="./snapshot-metadata.html">Snapshot Metadata &amp; Multi-Node Storage</a>)</li>
 </ul>
 <p>The provided manifests use standard KVM. To prepare a separate PVM node pool
 when standard KVM is unavailable, see <a href="./pvm.html">PVM Deployment</a>.</p>
@@ -224,7 +225,7 @@ cd AgentENV
 </code></pre>
 <p>This builds three images: <code>agentenv-runtime:latest</code>, <code>agentenv-gateway:latest</code>, and <code>agentenv-scheduler:latest</code>.</p>
 <h2 id="configure-the-access-token-seed-optional"><a class="header" href="#configure-the-access-token-seed-optional">Configure the Access-Token Seed (Optional)</a></h2>
-<p>See <a href="../concepts/authentication.html#sandbox-access-token-seed">Authentication</a>
+<p>See <a href="../concepts/authentication/access-token-seed.html">Sandbox Access-Token Seed</a>
 for the shared sandbox access-token seed configuration.</p>
 <h2 id="deploy"><a class="header" href="#deploy">Deploy</a></h2>
 <pre><code class="language-bash"># Run on each worker node before deploying
@@ -233,9 +234,20 @@ sudo bash scripts/docker-setup.sh
 # Render manifests (preview)
 make k8s-render
 
-# Apply to cluster
-make k8s-apply
+# Apply to cluster (default and ha overlays require a shared external PostgreSQL URL on first apply)
+AENV_DATABASE_URL="postgresql://agentenv:secret@db.example.internal:5432/agentenv" \
+  make k8s-apply
 </code></pre>
+<p>For clusters without an external PostgreSQL database, deploy the optional
+in-cluster PostgreSQL overlay (<code>K8S_OVERLAY=postgres</code>) or standalone metadata
+service overlay (<code>K8S_OVERLAY=metadata</code>):</p>
+<pre><code class="language-bash">K8S_OVERLAY=postgres bash deploy/k8s/run.sh apply
+# or:
+K8S_OVERLAY=metadata bash deploy/k8s/run.sh apply
+</code></pre>
+<p>See <a href="./snapshot-metadata.html">Snapshot Metadata &amp; Multi-Node Storage</a> for
+overlay details, secret reuse behavior, schema migrations, and upgrading
+pre-0.3.0 repositories.</p>
 <p><code>make k8s-apply</code> generates a 256-bit API key on the first deployment and stores
 it in <code>Secret/agentenv-auth</code>. Later applies reuse it. Read the key locally when
 configuring clients:</p>
@@ -246,7 +258,7 @@ configuring clients:</p>
 <code>make k8s-render</code> uses an invalid <code>REDACTED</code> placeholder so preview output never
 contains a deployable API key. The optional runtime seed keeps its existing
 <code>agentenv-runtime-secrets</code> contract described in
-<a href="../concepts/authentication.html#sandbox-access-token-seed">Authentication</a>.</p>
+<a href="../concepts/authentication/access-token-seed.html">Sandbox Access-Token Seed</a>.</p>
 <p>To enable host-based sandbox data-plane URLs, set the shared sandbox proxy
 domain variable when rendering or applying manifests:</p>
 <pre><code class="language-bash">SANDBOX_PROXY_DOMAINS=sandbox.example.com make k8s-apply
@@ -284,6 +296,17 @@ make k8s-render-dev     # Preview manifests
 make k8s-apply-dev      # Apply to cluster
 make k8s-refresh-dev    # Build + load + rollout restart (all-in-one)
 </code></pre>
+<h2 id="configuration"><a class="header" href="#configuration">Configuration</a></h2>
+<p>The Scheduler and Gateway use <code>deploy/k8s/base/config/scheduler.json</code> and
+<code>deploy/k8s/base/config/gateway.json</code>, respectively, mounted through ConfigMaps.
+See <a href="../configuration/control-plane-config.html">Gateway and Scheduler Configuration</a> for JSON
+fields, discovery settings, environment overrides, and HTTPS options.</p>
+<p>After editing these files, apply the manifests with <code>make k8s-apply</code> (or
+<code>make k8s-apply-dev</code> for the local development overlay), then restart the affected
+Deployments so the processes load the updated configuration. For the default
+namespace:</p>
+<pre><code class="language-bash">kubectl -n agentenv-system rollout restart deployment/agentenv-scheduler deployment/agentenv-gateway
+</code></pre>
 <h2 id="service-discovery"><a class="header" href="#service-discovery">Service Discovery</a></h2>
 <p>The scheduler watches EndpointSlices for the headless <code>agentenv-nodes</code> Service and watches Pods for optional label-based discovery policy. It schedules only serving, non-terminating DaemonSet Pods. Pods matching <code>scheduler.discovery.kubernetes.no_schedule_pod_selector</code> stay discoverable as lingering/no-schedule nodes, while Pods matching <code>scheduler.discovery.kubernetes.ignore_pod_selector</code> are excluded. Both IPv4 and IPv6 endpoint addresses are supported.</p>
 <blockquote>
@@ -298,7 +321,7 @@ make k8s-refresh-dev    # Build + load + rollout restart (all-in-one)
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../deployment/manual-compile.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../deployment/snapshot-metadata.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -312,7 +335,7 @@ make k8s-refresh-dev    # Build + load + rollout restart (all-in-one)
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../deployment/manual-compile.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../deployment/snapshot-metadata.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

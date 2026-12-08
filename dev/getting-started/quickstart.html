@@ -28,7 +28,7 @@
         <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
-        <link rel="stylesheet" href="../theme/version-selector-d91336b6.css">
+        <link rel="stylesheet" href="../theme/version-selector-6d0145d1.css">
 
 
         <!-- Provide site root and default themes to javascript -->
@@ -36,10 +36,10 @@
             const path_to_root = "../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../searchindex-3ec94f5d.js";
+            window.path_to_searchindex_js = "../searchindex-f5e57527.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-a02e686b.js"></script>
+        <script src="../toc-df37d106.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -242,6 +242,10 @@ docker run --rm -it \
 <p>Supports Linux and macOS on x86_64 and arm64:</p>
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/kvcache-ai/AgentENV/main/scripts/install-cli.sh | bash
 </code></pre>
+<p>The installation script downloads and verifies the platform release archive
+containing <code>aenv</code> and <code>aenv-buildctl</code>. Set <code>INSTALL_DIR</code> for a user-local
+installation. For manual installation, extract the archive and keep <code>aenv</code> and
+<code>aenv-buildctl</code> in the same directory.</p>
 <h3 id="3-authenticate"><a class="header" href="#3-authenticate">3. Authenticate</a></h3>
 <p>The server generates the key on its first normal startup. Native installations
 reuse the managed key; a normal Docker container keeps it in its writable
@@ -259,6 +263,33 @@ docker exec aenv-server cat /workspace/env/secrets/api-key
 <pre><code class="language-bash">aenv pull ubuntu:22.04 --name ubuntu
 aenv start ubuntu            # starts a sandbox and attaches an interactive shell
 </code></pre>
+<h2 id="run-a-docker-compose-project"><a class="header" href="#run-a-docker-compose-project">Run a Docker Compose project</a></h2>
+<p>AgentENV can run several services in one sandbox on a Linux x86-64 server. This
+example starts the <a href="https://github.com/harbor-framework/terminal-bench">Terminal-Bench 4.0</a>
+task <code>freight-dispatch-shift</code> as <a href="https://github.com/harbor-framework/harbor">Harbor</a>
+runs it. The first run builds the Compose guest image and the service images
+with the server’s builder, which takes a few minutes; see
+<a href="../concepts/sandboxes/starting.html#prepare-the-guest-image-and-planner">Prepare the guest image</a>
+and <a href="../concepts/sandboxes/starting.html#build-service-images">Build service images</a>.</p>
+<p>Fetch the task, and Harbor’s base Compose file into the task directory:</p>
+<pre><code class="language-bash">git clone --depth 1 https://github.com/harbor-framework/terminal-bench.git
+cd terminal-bench/tasks/freight-dispatch-shift/environment
+curl -fsSLO https://raw.githubusercontent.com/harbor-framework/harbor/v0.25.0/src/harbor/environments/docker/docker-compose-build.yaml
+</code></pre>
+<p>Start both files as one project, check that <code>main</code> reaches the <code>event-feed</code>
+service, and delete the sandbox:</p>
+<pre><code class="language-bash">sandbox_id=$(aenv compose up -f docker-compose-build.yaml -f docker-compose.yaml \
+  --env CONTEXT_DIR=. -p tb4 --memory 2048)
+aenv exec "$sandbox_id" docker exec tb4-main-1 python3 -c \
+  "import urllib.request; print(urllib.request.urlopen('http://event-feed:8080/health').read().decode())"
+aenv delete "$sandbox_id"
+</code></pre>
+<p>As in Docker Compose, later <code>-f</code> files extend and override earlier ones, and
+relative paths resolve against the first file’s directory. Each <code>aenv compose up</code>
+builds the services that declare <code>build</code>, creates a new sandbox, waits for the
+services to be running or healthy, and prints its ID. See the
+<a href="../concepts/sandboxes/starting.html#supported-scope">supported Compose options</a>
+before adapting an existing project.</p>
 <h2 id="next-steps"><a class="header" href="#next-steps">Next Steps</a></h2>
 <ul>
 <li><a href="../deployment/manual-compile.html">Deployment</a> — build from source, multi-node options</li>
